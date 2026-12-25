@@ -773,6 +773,10 @@ function ReaderUI:doShowReader(file, provider, seamless)
     end
 
     UIManager:show(reader, seamless and "ui" or "full")
+    if Device.model == "KindleBasic" then
+        -- Keep the marker until the first page has had a chance to paint.
+        UIManager:tickAfterNext(require("device/kindle/resume").complete)
+    end
 end
 
 function ReaderUI:unlockDocumentWithPassword(document, try_again)

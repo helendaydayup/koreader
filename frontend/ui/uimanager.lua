@@ -14,7 +14,7 @@ local _ = require("gettext")
 local Input = Device.input
 local Screen = Device.screen
 
-local DEFAULT_FULL_REFRESH_COUNT = 6
+local DEFAULT_FULL_REFRESH_COUNT = Device.default_refresh_count or 6
 
 -- This is a singleton
 local UIManager = {

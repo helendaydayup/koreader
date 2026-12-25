@@ -6,18 +6,11 @@ export LC_ALL="en_US.UTF-8"
 SCRIPT_DIR="$(CDPATH='' cd "$(dirname "$0")" && pwd -P)"
 # NOTE: We need to remember the *actual* KOREADER_DIR, not the relocalized version in /tmp...
 export KOREADER_DIR="${KOREADER_DIR:-${SCRIPT_DIR}}"
-UNPACK_DIR="${KOREADER_DIR%/*}"
 
-# NOTE: Stupid workaround to make sure the script we end up running is a *copy*,
-# living in a magical land that doesn't suffer from gross filesystem deficiencies.
-# Otherwise, the vfat+fuse mess means an OTA update will break the script on exit,
-# and potentially leave the user in a broken state, with the WM still paused...
-# Additionally, this is used by KOReader to detect if the original script has
-# changed after an update (requiring a complete restart from the parent
-# launcher).
+# Run a local copy so the launcher can finish cleanup even if USB storage changes.
 if [ "$(dirname "${0}")" != "/var/tmp" ]; then
     cp -pf "${0}" /var/tmp/koreader.sh
-    chmod 777 /var/tmp/koreader.sh
+    chmod 755 /var/tmp/koreader.sh
     exec /var/tmp/koreader.sh "$@"
 fi
 
@@ -31,7 +24,7 @@ PROC_FIVEWAY="/proc/fiveway"
 
 # NOTE: Same vfat+fuse shenanigans needed for FBInk, before we source libko...
 cp -pf "${KOREADER_DIR}/fbink" /var/tmp/fbink
-chmod 777 /var/tmp/fbink
+chmod 755 /var/tmp/fbink
 
 # Load our helper functions...
 if [ -f "${KOREADER_DIR}/libkohelper.sh" ]; then
@@ -72,17 +65,15 @@ export VOLUMD_STOPPED="no"
 PILLOW_HARD_DISABLED="no"
 PILLOW_SOFT_DISABLED="no"
 USED_WMCTRL="no"
-PASSCODE_DISABLED="no"
+RESTORE_PASSCODE=""
 
 # List of services we stop in order to reclaim a tiny sliver of RAM...
 TOGGLED_SERVICES="stored webreader kfxreader kfxview todo tmd rcm archive scanner otav3 otaupd"
 
-REEXEC_FLAGS=""
 # Keep track of if we were started through KUAL
 if [ "${1}" = "--kual" ]; then
     shift 1
     FROM_KUAL="yes"
-    REEXEC_FLAGS="${REEXEC_FLAGS} --kual"
 else
     FROM_KUAL="no"
     export EIPS_NO_SLEEP="yes"
@@ -93,12 +84,10 @@ if [ "${1}" = "--framework_stop" ]; then
     shift 1
     STOP_FRAMEWORK="yes"
     NO_SLEEP="no"
-    REEXEC_FLAGS="${REEXEC_FLAGS} --framework_stop"
 elif [ "${1}" = "--asap" ]; then
     # Start as soon as possible, without sleeping to workaround UI quirks
     shift 1
     NO_SLEEP="yes"
-    REEXEC_FLAGS="${REEXEC_FLAGS} --asap"
     export EIPS_NO_SLEEP="yes"
 else
     NO_SLEEP="no"
@@ -124,72 +113,6 @@ fi
 # we're always starting from our working directory
 cd "${KOREADER_DIR}" || exit
 
-# Handle pending OTA update
-ko_update_check() {
-    NEWUPDATE="${KOREADER_DIR}/ota/koreader.updated.tar"
-    INSTALLED="${KOREADER_DIR}/ota/koreader.installed.tar"
-    if [ -f "${NEWUPDATE}" ]; then
-        logmsg "Updating KOReader . . ."
-        # Let our checkpoint script handle the detailed visual feedback...
-        eips_print_bottom_centered "Updating KOReader" 3
-        # Keep a copy of the old manifest for cleaning leftovers later.
-        cp "${KOREADER_DIR}/ota/package.index" /tmp/
-        # Setup the FBInk daemon
-        export FBINK_NAMED_PIPE="/tmp/koreader.fbink"
-        rm -f "${FBINK_NAMED_PIPE}"
-        FBINK_PID="$(/var/tmp/fbink --daemon 1 %KOREADER% -q -y -6 -P 0)"
-        # NOTE: See frontend/ui/otamanager.lua for a few more details on how we squeeze a percentage out of tar's checkpoint feature
-        # NOTE: %B should always be 512 in our case, so let stat do part of the maths for us instead of using %s ;).
-        FILESIZE="$(stat -c %b "${NEWUPDATE}")"
-        BLOCKS="$((FILESIZE / 20))"
-        export CPOINTS="$((BLOCKS / 100))"
-        # NOTE: To avoid blowing up when tar truncates itself during an update, copy our GNU tar binary to the system's tmpfs,
-        #       and run that one (c.f., #4602)...
-        #       This is most likely a side-effect of the weird fuse overlay being used for /mnt/us (vs. the real vfat on /mnt/base-us),
-        #       which we cannot use because it's been mounted noexec for a few years now...
-        cp -pf "${KOREADER_DIR}/tar" /var/tmp/gnutar
-        # shellcheck disable=SC2016
-        /var/tmp/gnutar --no-same-permissions --no-same-owner --checkpoint="${CPOINTS}" --checkpoint-action=exec='printf "%s" $((TAR_CHECKPOINT / CPOINTS)) > ${FBINK_NAMED_PIPE}' -C "${UNPACK_DIR}" -xf "${NEWUPDATE}"
-        fail=$?
-        kill -TERM "${FBINK_PID}"
-        # And remove our temporary tar binary...
-        rm -f /var/tmp/gnutar
-        # Cleanup behind us...
-        if [ "${fail}" -eq 0 ]; then
-            mv "${NEWUPDATE}" "${INSTALLED}"
-            # Cleanup leftovers from previous install.
-            (cd "${UNPACK_DIR}" && grep -xvFf "${KOREADER_DIR}/ota/package.index" /tmp/package.index | xargs -r rm -vf)
-            logmsg "Update successful :)"
-            eips_print_bottom_centered "Update successful :)" 2
-            eips_print_bottom_centered "KOReader will start momentarily . . ." 1
-            # NOTE: Because, yep, that'll probably happen, as there's a high probability sh will throw a bogus syntax error,
-            #       probably for the same fuse-related reasons as tar...
-            # NOTE: Even if it doesn't necessarily leave the device in an unusable state,
-            #       always recommend a hard-reboot to flush stale ghost copies...
-            eips_print_bottom_centered "If it doesn't, you'll want to force a hard reboot" 0
-        else
-            # Huh ho...
-            logmsg "Update failed :( (${fail})"
-            eips_print_bottom_centered "Update failed :(" 2
-            eips_print_bottom_centered "KOReader may fail to function properly" 1
-        fi
-        rm -f /tmp/package.index "${NEWUPDATE}" # always purge newupdate to prevent update loops
-        unset CPOINTS FBINK_NAMED_PIPE
-        unset BLOCKS FILESIZE FBINK_PID
-        # Ensure everything is flushed to disk before we restart. This *will* stall for a while on slow storage!
-        sync
-    fi
-}
-# NOTE: Keep doing an initial update check, in addition to one during the restart loop, so we can pickup potential updates of this very script...
-ko_update_check
-# If an update happened, and was successful, reexec
-if [ -n "${fail}" ] && [ "${fail}" -eq 0 ]; then
-    # By now, we know we're in the right directory, and our script name is pretty much set in stone, so we can forgo using $0
-    # NOTE: REEXEC_FLAGS *needs* to be unquoted: we *want* word splitting here ;).
-    # shellcheck disable=SC2086
-    exec ./koreader.sh ${REEXEC_FLAGS} "${@}"
-fi
-
 # export external font directories (In order: stock, stock custom (both legacy & 5.9.6+), stock extra, font hack)
 export EXT_FONT_DIR="/usr/java/lib/fonts;/mnt/us/fonts;/var/local/font/mnt;/mnt/us/linkfonts/fonts"
 
@@ -197,8 +120,11 @@ export EXT_FONT_DIR="/usr/java/lib/fonts;/mnt/us/fonts;/var/local/font/mnt;/mnt/
 # NOTE: The most egregious one being that it inhibits the outOfScreenSaver event on wakeup until the passcode is validated, which we can't do, since we capture all input...
 if [ -f "/var/local/system/userpasswdenabled" ]; then
     logmsg "Disabling system passcode . . ."
+    # Restore on normal exit and catchable interruptions, including early exits.
+    RESTORE_PASSCODE=1
+    trap 'touch /var/local/system/userpasswdenabled' 0
+    trap 'exit 1' HUP INT TERM
     rm -f "/var/local/system/userpasswdenabled"
-    PASSCODE_DISABLED="yes"
 fi
 
 # check if we are supposed to shut down the Amazon framework
@@ -213,8 +139,10 @@ if [ "${STOP_FRAMEWORK}" = "yes" ]; then
         stop lab126_gui
         # NOTE: Let the framework teardown finish, so we don't start before the black screen...
         usleep 1250000
-        # And remove the trap like a ninja now!
         trap - TERM
+        if [ -n "${RESTORE_PASSCODE}" ]; then
+            trap 'exit 1' TERM
+        fi
     fi
 fi
 
@@ -318,9 +246,6 @@ fi
 
 RETURN_VALUE=85
 while [ "${RETURN_VALUE}" -eq 85 ]; do
-    # Do an update check now, so we can actually update KOReader via the "Restart KOReader" menu entry ;).
-    ko_update_check
-
     ./reader.lua "$@" >>crash.log 2>&1
     RETURN_VALUE=$?
 done
@@ -401,11 +326,6 @@ if [ "${STOP_FRAMEWORK}" = "no" ] && [ "${INIT_TYPE}" = "upstart" ]; then
         done
         logmsg "Title bar geometry restored to '$("${KOREADER_DIR}/wmctrl" -l -G | grep ":titleBar_ID:" | awk '{print $2,$3,$4,$5,$6}' OFS=',')' (ought to be: '${TITLEBAR_GEOMETRY}') [after ${WMCTRL_COUNT} attempts]"
     fi
-fi
-
-if [ "${PASSCODE_DISABLED}" = "yes" ]; then
-    logmsg "Restoring system passcode . . ."
-    touch "/var/local/system/userpasswdenabled"
 fi
 
 # Wipe the clones on exit

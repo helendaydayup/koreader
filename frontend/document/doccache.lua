@@ -15,6 +15,9 @@ local DHINTCOUNT = G_defaults:readSetting("DHINTCOUNT")
 local function calcCacheMemSize()
     local min = G_defaults:readSetting("DGLOBAL_CACHE_SIZE_MINIMUM")
     local max = G_defaults:readSetting("DGLOBAL_CACHE_SIZE_MAXIMUM")
+    if CanvasContext.device.model == "KindleBasic" and G_defaults:hasNotBeenCustomized("DGLOBAL_CACHE_SIZE_MAXIMUM") then
+        max = math.max(min, 32 * 1024 * 1024)
+    end
     local memfree, _ = util.calcFreeMem() or 0, 0
     local calc = memfree * G_defaults:readSetting("DGLOBAL_CACHE_FREE_PROPORTION")
     return math.min(max, math.max(min, calc))

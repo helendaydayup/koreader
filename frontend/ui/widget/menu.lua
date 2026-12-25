@@ -658,6 +658,9 @@ function Menu:_recalculateDimen(no_recalculate_dimen)
     if self.title_bar and not self.no_title then
         top_height = self.title_bar:getHeight()
     end
+    if self.header_buttons then
+        top_height = top_height + self.header_buttons:getSize().h
+    end
     local bottom_height = 0
     if self.page_return_arrow and self.page_info_text then
         -- The extra padding is for UX reasons only, to leave a bit of space above the footer.
@@ -880,6 +883,9 @@ function Menu:init()
     }
 
     local header = self.no_title and VerticalSpan:new{ width = 0 } or self.title_bar
+    if self.header_buttons then
+        header = VerticalGroup:new{ header, self.header_buttons }
+    end
     local body = self.item_group
     local footer = BottomContainer:new{
         dimen = self.inner_dimen:copy(),

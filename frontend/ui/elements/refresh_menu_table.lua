@@ -2,15 +2,16 @@ local Event = require("ui/event")
 local UIManager = require("ui/uimanager")
 local _ = require("gettext")
 local T = require("ffi/util").template
+local is_kt2 = require("device").model == "KindleBasic"
 
 local function custom(refresh_rate_num)
     local default_value
     if refresh_rate_num == "refresh_rate_1" then
-        default_value = 12
+        default_value = is_kt2 and 4 or 12
     elseif refresh_rate_num == "refresh_rate_2" then
-        default_value = 22
+        default_value = is_kt2 and 8 or 22
     else
-        default_value = 99
+        default_value = is_kt2 and 12 or 99
     end
     return (G_reader_settings:readSetting(refresh_rate_num) or default_value), (G_reader_settings:readSetting("night_" .. refresh_rate_num) or G_reader_settings:readSetting(refresh_rate_num) or default_value)
 end
@@ -71,7 +72,7 @@ return {
         },
         {
             text_func = function()
-                return T(_("Custom 1: %1:%2 pages"), custom("refresh_rate_1"))
+                return T(is_kt2 and _("Crisp: %1/%2 pages") or _("Custom 1: %1:%2 pages"), custom("refresh_rate_1"))
             end,
             checked_func = function() return refreshChecked(custom("refresh_rate_1")) end,
             callback = function() UIManager:broadcastEvent(Event:new("SetRefreshRates", custom("refresh_rate_1"))) end,
@@ -81,7 +82,7 @@ return {
         },
         {
             text_func = function()
-                return T(_("Custom 2: %1:%2 pages"), custom("refresh_rate_2"))
+                return T(is_kt2 and _("Balanced: %1/%2 pages") or _("Custom 2: %1:%2 pages"), custom("refresh_rate_2"))
             end,
             checked_func = function() return refreshChecked(custom("refresh_rate_2")) end,
             callback = function() UIManager:broadcastEvent(Event:new("SetRefreshRates", custom("refresh_rate_2"))) end,
@@ -91,7 +92,7 @@ return {
         },
         {
             text_func = function()
-                return T(_("Custom 3: %1:%2 pages"), custom("refresh_rate_3"))
+                return T(is_kt2 and _("Novels: %1/%2 pages") or _("Custom 3: %1:%2 pages"), custom("refresh_rate_3"))
             end,
             checked_func = function() return refreshChecked(custom("refresh_rate_3")) end,
             callback = function() UIManager:broadcastEvent(Event:new("SetRefreshRates", custom("refresh_rate_3"))) end,

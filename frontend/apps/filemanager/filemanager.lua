@@ -114,14 +114,15 @@ FileManager.onPathChanged = FileManager.updateTitleBarPath
 
 function FileManager:setupLayout()
     self.show_parent = self.show_parent or self
+    local is_kt2 = Device.model == "KindleBasic"
     self.title_bar = TitleBar:new{
         show_parent = self.show_parent,
         fullscreen = true,
         align = "left",
         with_bottom_line = true,
-        bottom_line_color = Blitbuffer.COLOR_LIGHT_GRAY,
+        bottom_line_color = is_kt2 and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_LIGHT_GRAY,
         bottom_line_h_padding = Size.padding.fullscreen,
-        title = self.title,
+        title = is_kt2 and _("Bookshelf") or self.title,
         title_top_padding = Screen:scaleBySize(6),
         subtitle = "",
         subtitle_truncate_left = true,
@@ -137,6 +138,34 @@ function FileManager:setupLayout()
         right_icon_hold_callback = false, -- propagate long-press to dispatcher
     }
 
+    if is_kt2 then
+        local ButtonTable = require("ui/widget/buttontable")
+        self.shelf_buttons = ButtonTable:new{
+            width = Screen:getWidth(),
+            show_parent = self,
+            buttons = {{
+                {
+                    text = _("Continue reading"),
+                    enabled_func = function()
+                        local file = G_reader_settings:readSetting("lastfile")
+                        return not self.selected_files and file and isFile(file)
+                    end,
+                    callback = function() self.menu:onOpenLastDoc() end,
+                },
+                {
+                    text = _("Recently read"),
+                    enabled_func = function() return not self.selected_files end,
+                    callback = function() self.history:onShowHist() end,
+                },
+                {
+                    text = self.collections.default_collection_title,
+                    enabled_func = function() return not self.selected_files end,
+                    callback = function() self.collections:onShowColl() end,
+                },
+            }},
+        }
+    end
+
     local file_chooser = FileChooser:new{
         name = "filemanager",
         path = self.root_path,
@@ -150,6 +179,8 @@ function FileManager:setupLayout()
         ui = self,
         -- Tell FileChooser (i.e., Menu) to use our own title bar instead of Menu's default one
         custom_title_bar = self.title_bar,
+        shelf_mode = is_kt2,
+        header_buttons = self.shelf_buttons,
         search_callback = function(search_string)
             self.filesearcher:onShowFileSearch(search_string)
         end,
@@ -523,6 +554,9 @@ function FileManager:onToggleSelectMode(do_refresh)
     else
         self.selected_files = {}
         self.title_bar:setRightIcon("slim.check")
+    end
+    if self.shelf_buttons then
+        UIManager:setDirty(self, "ui", self.shelf_buttons.dimen)
     end
     return true
 end

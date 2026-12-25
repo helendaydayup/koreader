@@ -389,7 +389,8 @@ local Kindle = Generic:extend{
     isKindle = yes,
     -- NOTE: We can cheat by adding a platform-specific entry here, because the only code that will check for this is here.
     isSpecialOffers = isSpecialOffers(),
-    hasOTAUpdates = yes,
+    -- The upstream OTA channel would replace the slim build.
+    hasOTAUpdates = no,
     hasFastWifiStatusQuery = yes,
     hasWifiRestore = yes,
     -- NOTE: HW inversion is generally safe on mxcfb Kindles
@@ -1000,6 +1001,7 @@ local KindlePaperWhite2 = Kindle:extend{
 
 local KindleBasic = Kindle:extend{
     model = "KindleBasic",
+    default_refresh_count = 8,
     isTouchDevice = yes,
     touch_dev = "/dev/input/event1",
 }
@@ -1338,6 +1340,13 @@ function KindlePaperWhite2:init()
 end
 
 function KindleBasic:init()
+    if lfs.attributes("/mnt/us/documents", "mode") == "directory" then
+        self.home_dir = "/mnt/us/documents"
+    end
+    G_reader_settings:readSetting("start_with", "last")
+    G_reader_settings:readSetting("auto_save_settings_interval_minutes", 15)
+    G_reader_settings:readSetting("auto_suspend_timeout_seconds", 10 * 60)
+
     self.screen = require("ffi/framebuffer_mxcfb"):new{device = self, debug = logger.dbg}
     self.powerd = require("device/kindle/powerd"):new{
         device = self,

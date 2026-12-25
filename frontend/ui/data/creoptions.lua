@@ -5,6 +5,9 @@ local optionsutil = require("ui/data/optionsutil")
 local _ = require("gettext")
 local C_ = _.pgettext
 local T = ffiUtil.template
+local is_kt2 = Device.model == "KindleBasic"
+local wide_margins = is_kt2 and G_defaults:hasNotBeenCustomized("DCREREADER_CONFIG_H_MARGIN_SIZES_MEDIUM")
+local loose_lines = is_kt2 and G_defaults:hasNotBeenCustomized("DCREREADER_CONFIG_LINE_SPACE_PERCENT_MEDIUM")
 
 -- Get font size numbers as a table of strings
 local tableOfNumbersToTableOfStrings = function(numbers)
@@ -145,8 +148,9 @@ This is disabled in scroll mode. Switching from page mode with two columns to sc
                     G_defaults:readSetting("DCREREADER_CONFIG_H_MARGIN_SIZES_X_HUGE"),
                     G_defaults:readSetting("DCREREADER_CONFIG_H_MARGIN_SIZES_XX_HUGE"),
                 },
-                default_pos = 2,
-                default_value = G_defaults:readSetting("DCREREADER_CONFIG_H_MARGIN_SIZES_MEDIUM"),
+                default_pos = wide_margins and 3 or 2,
+                default_value = G_defaults:readSetting(wide_margins and "DCREREADER_CONFIG_H_MARGIN_SIZES_LARGE"
+                    or "DCREREADER_CONFIG_H_MARGIN_SIZES_MEDIUM"),
                 event = "SetPageHorizMargins",
                 args = {
                     G_defaults:readSetting("DCREREADER_CONFIG_H_MARGIN_SIZES_SMALL"),
@@ -376,8 +380,9 @@ Note that your selected font size is not affected by this setting.]]),
                     G_defaults:readSetting("DCREREADER_CONFIG_LINE_SPACE_PERCENT_X_LARGE"),
                     G_defaults:readSetting("DCREREADER_CONFIG_LINE_SPACE_PERCENT_XX_LARGE"),
                 },
-                default_pos = 7,
-                default_value = G_defaults:readSetting("DCREREADER_CONFIG_LINE_SPACE_PERCENT_MEDIUM"),
+                default_pos = loose_lines and 10 or 7,
+                default_value = G_defaults:readSetting(loose_lines and "DCREREADER_CONFIG_LINE_SPACE_PERCENT_XXL_MEDIUM"
+                    or "DCREREADER_CONFIG_LINE_SPACE_PERCENT_MEDIUM"),
                 more_options = true,
                 more_options_param = {
                   value_min = 50,
@@ -420,7 +425,8 @@ Note that your selected font size is not affected by this setting.]]),
                 spacing = 15,
                 item_font_size = G_defaults:readSetting("DCREREADER_CONFIG_FONT_SIZES"),
                 values = G_defaults:readSetting("DCREREADER_CONFIG_FONT_SIZES"),
-                default_value = G_defaults:readSetting("DCREREADER_CONFIG_DEFAULT_FONT_SIZE"),
+                default_value = is_kt2 and G_defaults:hasNotBeenCustomized("DCREREADER_CONFIG_DEFAULT_FONT_SIZE")
+                    and 24 or G_defaults:readSetting("DCREREADER_CONFIG_DEFAULT_FONT_SIZE"),
                 args = G_defaults:readSetting("DCREREADER_CONFIG_FONT_SIZES"),
                 event = "SetFontSize",
             },
@@ -598,7 +604,7 @@ Note that your selected font size is not affected by this setting.]]),
                 toggle = { "-1", "-½", "0", "+½", "+1", "+1½", "+3" },
                 values = { -1, -0.5, 0, 0.5, 1, 1.5, 3 },
                 args = { -1, -0.5, 0, 0.5, 1, 1.5, 3 },
-                default_value = 0,
+                default_value = is_kt2 and 0.5 or 0,
                 event = "SetFontBaseWeight",
                 more_options = true,
                 more_options_param = {

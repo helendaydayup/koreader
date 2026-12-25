@@ -549,6 +549,15 @@ ReaderFooter.default_settings = {
     invert_progress_direction = false,
 }
 
+if Device.model == "KindleBasic" then
+    local defaults = ReaderFooter.default_settings
+    defaults.all_at_once = true
+    defaults.time = false
+    defaults.pages_left = false
+    defaults.progress_style_thin = true
+    defaults.progress_bar_position = "below"
+end
+
 local function isReadingTime(name)
     return name == "book_time_to_read" or name == "chapter_time_to_read"
 end

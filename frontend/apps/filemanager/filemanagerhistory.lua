@@ -3,6 +3,7 @@ local BookList = require("ui/widget/booklist")
 local ButtonDialog = require("ui/widget/buttondialog")
 local CheckButton = require("ui/widget/checkbutton")
 local ConfirmBox = require("ui/widget/confirmbox")
+local Device = require("device")
 local InputDialog = require("ui/widget/inputdialog")
 local ReadCollection = require("readcollection")
 local UIManager = require("ui/uimanager")
@@ -97,6 +98,31 @@ function FileManagerHistory:onShowHist(search_info)
     return true
 end
 
+-- Menu evaluates these callbacks only for visible rows. Never open a book to
+-- populate the shelf, and keep item.text as the original filename for search.
+function FileManagerHistory:setupShelfItem(item)
+    local file = item.file
+    item.bold = file == G_reader_settings:readSetting("lastfile")
+    item.text_func = function()
+        if item.shelf_title then return item.shelf_title end
+        local props = self.ui.bookinfo:getDocProps(file, nil, true)
+        local title = props.title or item.text
+        if props.authors and props.authors ~= "" then
+            title = title .. "  ·  " .. props.authors:gsub("\n", ", ")
+        end
+        item.shelf_title = title
+        return title
+    end
+    item.mandatory_func = function()
+        local favorite = ReadCollection:isFileInCollections(file) and "☆ " or ""
+        local progress = BookList.getBookInfo(file).percent_finished
+        if self.ui.document and self.ui.document.file == file then
+            progress = self.ui.view.footer.percent_finished or progress
+        end
+        return favorite .. (progress and string.format("%.0f%%", progress * 100) or item.mandatory)
+    end
+end
+
 function FileManagerHistory:updateItemTable()
     self.count = { all = #require("readhistory").hist,
         reading = 0, abandoned = 0, complete = 0, deleted = 0, new = 0, }
@@ -104,7 +130,9 @@ function FileManagerHistory:updateItemTable()
     for _, v in ipairs(require("readhistory").hist) do
         if self:isItemMatch(v) then
             local item = util.tableDeepCopy(v)
-            if item.select_enabled and ReadCollection:isFileInCollections(item.file) then
+            if item.select_enabled and Device.model == "KindleBasic" then
+                self:setupShelfItem(item)
+            elseif item.select_enabled and ReadCollection:isFileInCollections(item.file) then
                 item.mandatory = "☆ " .. item.mandatory
             end
             if self.is_frozen and item.status == "complete" then
@@ -140,7 +168,8 @@ function FileManagerHistory:isItemMatch(item)
 end
 
 function FileManagerHistory:getBookListTitle(item_table)
-    local title = T(_("History (%1)"), #item_table)
+    local title = Device.model == "KindleBasic" and T(_("%1 (%2)"), _("Recently read"), #item_table)
+        or T(_("History (%1)"), #item_table)
     local subtitle = ""
     if self.search_string then
         subtitle = T(_("Query: %1"), self.search_string)
@@ -424,6 +453,9 @@ end
 
 function FileManagerHistory:onBookMetadataChanged()
     if self.booklist_menu then
+        if Device.model == "KindleBasic" then
+            return self:updateItemTable()
+        end
         self.booklist_menu:updateItems()
     end
 end

@@ -185,6 +185,16 @@ function FileChooser:getListItem(dirpath, f, fullpath, attributes, collate)
         end
         item.dim = self.ui and self.ui.selected_files and self.ui.selected_files[item.path]
         item.mandatory = self:getMenuItemMandatory(item, collate)
+        if self.shelf_mode and not collate.mandatory_func and collate ~= self.collates.size and item.opened ~= false then
+            -- Only load sidecars for visible rows. Keep the file size as fallback.
+            item.mandatory_func = function()
+                local progress = BookList.getBookInfo(fullpath).percent_finished
+                if progress then
+                    local favorite = ReadCollection:isFileInCollections(fullpath) and "☆ " or ""
+                    return favorite .. string.format("%.0f%%", progress * 100)
+                end
+            end
+        end
     else -- folder
         if item.text == "./." then -- added as content of an unreadable directory
             item.text = _("Current folder not readable. Some content may not be shown.")
@@ -305,6 +315,9 @@ function FileChooser:getMenuItemMandatory(item, collate)
         if ReadCollection:isFileInCollections(item.path) then
             text = "☆ " .. text
         end
+    elseif self.shelf_mode then
+        -- Avoid a directory scan for each folder on the Kindle shelf.
+        if self.ui.folder_shortcuts:hasFolderShortcut(item.path, true) then return "☆" end
     else -- folder, count number of folders and files inside it
         local sub_dirs, dir_files = self:getList(item.path)
         text = T("%1 \u{F016}", #dir_files)

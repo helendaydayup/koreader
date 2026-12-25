@@ -155,6 +155,11 @@ end
 
 -- Setup device
 local Device = require("device")
+if Device.model == "KindleBasic" and not lang_locale then
+    lang_locale = "zh_CN"
+    _.changeLang(lang_locale)
+    G_reader_settings:saveSetting("language", lang_locale)
+end
 
 -- Document renderers canvas
 local CanvasContext = require("document/canvascontext")
@@ -254,10 +259,19 @@ else
     local last_file = G_reader_settings:readSetting("lastfile")
     local start_with = G_reader_settings:readSetting("start_with") or "filemanager"
 
-    local QuickStart = require("ui/quickstart")
-    if not QuickStart:isShown() then
-        start_with = "last"
-        last_file = QuickStart:getQuickStart()
+    if Device.model == "KindleBasic" then
+        -- The full edition's guide describes plugins missing from this build.
+        if start_with == "last" and last_file then
+            if not require("device/kindle/resume").prepare(last_file) then
+                start_with = "filemanager"
+            end
+        end
+    else
+        local QuickStart = require("ui/quickstart")
+        if not QuickStart:isShown() then
+            start_with = "last"
+            last_file = QuickStart:getQuickStart()
+        end
     end
 
     if start_with == "last" and last_file and lfs.attributes(last_file, "mode") ~= "file" then
