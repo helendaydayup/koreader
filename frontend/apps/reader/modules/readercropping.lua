@@ -17,17 +17,10 @@ local ReaderCropping = WidgetContainer:extend{}
 
 function ReaderCropping:onPageCrop(mode)
     self.ui:handleEvent(Event:new("CloseConfigMenu"))
+    if mode ~= "manual" then return end
 
     -- backup original zoom mode as cropping use "page" zoom mode
     self.orig_zoom_mode = self.view.zoom_mode
-    if mode == "auto" then
-        if self.document.configurable.text_wrap ~= 1 then
-            self:setCropZoomMode(true)
-        end
-        return
-    elseif mode == "none" then
-        return
-    end
     -- backup original view dimen
     self.orig_view_dimen = Geom:new{w = self.view.dimen.w, h = self.view.dimen.h}
     -- backup original view bgcolor

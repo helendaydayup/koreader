@@ -190,18 +190,8 @@ if [ -n "${fail}" ] && [ "${fail}" -eq 0 ]; then
     exec ./koreader.sh ${REEXEC_FLAGS} "${@}"
 fi
 
-# export dict directory
-export STARDICT_DATA_DIR="data/dict"
-
 # export external font directories (In order: stock, stock custom (both legacy & 5.9.6+), stock extra, font hack)
 export EXT_FONT_DIR="/usr/java/lib/fonts;/mnt/us/fonts;/var/local/font/mnt;/mnt/us/linkfonts/fonts"
-
-# Only setup IPTables on devices where it makes sense to do so (FW 5.x & K4)
-if [ "${INIT_TYPE}" = "upstart" ] || [ "$(uname -r)" = "2.6.31-rt11-lab126" ]; then
-    logmsg "Setting up IPTables rules . . ."
-    # accept input ports for calibre companion
-    iptables -A INPUT -i wlan0 -p udp --dport 8134 -j ACCEPT
-fi
 
 # check if we need to disable the system passcode, because it messes with us in fun and interesting (and, more to the point, intractable) ways...
 # NOTE: The most egregious one being that it inhibits the outOfScreenSaver event on wakeup until the passcode is validated, which we can't do, since we capture all input...
@@ -411,12 +401,6 @@ if [ "${STOP_FRAMEWORK}" = "no" ] && [ "${INIT_TYPE}" = "upstart" ]; then
         done
         logmsg "Title bar geometry restored to '$("${KOREADER_DIR}/wmctrl" -l -G | grep ":titleBar_ID:" | awk '{print $2,$3,$4,$5,$6}' OFS=',')' (ought to be: '${TITLEBAR_GEOMETRY}') [after ${WMCTRL_COUNT} attempts]"
     fi
-fi
-
-if [ "${INIT_TYPE}" = "upstart" ] || [ "$(uname -r)" = "2.6.31-rt11-lab126" ]; then
-    logmsg "Restoring IPTables rules . . ."
-    # restore firewall rules
-    iptables -D INPUT -i wlan0 -p udp --dport 8134 -j ACCEPT
 fi
 
 if [ "${PASSCODE_DISABLED}" = "yes" ]; then

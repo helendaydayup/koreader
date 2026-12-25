@@ -34,9 +34,8 @@ function Configurable:normalizeSlimOptions(prefix)
     self.page_opt = 0
     self.forced_ocr = 0
     self.auto_straighten = 0
-    if self.trim_page == 1 or self.trim_page == 2 then
-        self.trim_page = 3
-    end
+    -- Only manual crop (0) and full page (3) are supported.
+    self.trim_page = (self.trim_page == 0 or self.trim_page == "manual") and 0 or 3
 end
 
 function Configurable:loadDefaults(config_options)

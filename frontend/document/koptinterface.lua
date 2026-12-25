@@ -596,10 +596,11 @@ Extract text boxes in a MuPDF/Djvu page.
 Returned boxes are in native page coordinates zoomed at `1.0`.
 --]]
 function KoptInterface:getTextBoxes(doc, pageno)
-    -- Slim build: OCR-based word box extraction (libk2pdfopt/leptonica)
-    -- removed. Only the document's own text layer (MuPDF) is used; scanned
-    -- pages without a text layer simply have no selectable text.
-    return doc:getPageTextBoxes(pageno)
+    -- MuPDF returns a table with only a size field on pages without text.
+    local boxes = doc:getPageTextBoxes(pageno)
+    if boxes and boxes[1] and boxes[1][1] then
+        return boxes
+    end
 end
 
 --[[--
@@ -1339,7 +1340,6 @@ function KoptInterface:getPageBoxesFromPositions(doc, pageno, ppos0, ppos1)
     -- Slim build: reflow (libk2pdfopt) removed, always use native boxes.
     local page_boxes = self:getTextBoxes(doc, pageno)
     if not page_boxes then
-        logger.warn("KoptInterface: missing page_boxes")
         return
     end
     local text_boxes = self:getTextFromBoxes(page_boxes, ppos0, ppos1)

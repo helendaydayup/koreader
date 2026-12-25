@@ -549,7 +549,8 @@ function ReaderView:drawPageSavedHighlight(bb, x, y)
             end
             local items, idx_offset = self.ui.highlight:getPageSavedHighlights(page)
             for index, item in ipairs(items) do
-                local boxes = self.document:getPageBoxesFromPositions(page, item.pos0, item.pos1)
+                -- Highlights created with OCR still have their original page coordinates.
+                local boxes = self.document:getPageBoxesFromPositions(page, item.pos0, item.pos1) or item.pboxes
                 if boxes then
                     local drawer = item.drawer
                     local color = item.color and Blitbuffer.colorFromName(item.color)
@@ -1448,7 +1449,7 @@ function ReaderView:getCurrentPageLineWordCounts()
         end
     else
         local page_boxes = self.document:getTextBoxes(self.ui:getCurrentPage())
-        if page_boxes and page_boxes[1][1].word then
+        if page_boxes then
             lines_nb = #page_boxes
             for _, line in ipairs(page_boxes) do
                 if #line == 1 and line[1].word == "" then -- empty line

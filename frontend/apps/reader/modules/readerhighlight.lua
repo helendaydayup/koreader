@@ -346,7 +346,8 @@ local long_press_action = {
     {_("Select and highlight"), "select"},
     {_("Add note"), "note"},
     {_("Translate"), "translate"},
-    {_("Fulltext search"), "search"},
+    -- Profiles store numeric IDs. Keep 7 and 8 reserved for Wikipedia and dictionary.
+    {_("Fulltext search"), "search", id = 9},
 }
 -- we need to expose this table to readerkeyselection
 -- as here it is hidden under a isTouchDevice cap
@@ -735,7 +736,7 @@ If you wish your highlights to be saved in the document, just move it to a writa
             end,
             radio = true,
             callback = function()
-                self:onSetHighlightAction(i, true) -- no notification
+                self:onSetHighlightAction(v.id or i, true) -- no notification
             end,
         })
     end
@@ -1100,6 +1101,7 @@ function ReaderHighlight:updateHighlightPaging(highlight, side, direction)
         pboxes = highlight.pboxes
     end
     local page_boxes = self.document:getTextBoxes(page)
+    if not page_boxes or not pboxes or not pboxes[1] then return end
 
     -- find page boxes indices of the highlight start and end pboxes
     -- pboxes { x, y, h, w }; page_boxes { x0, y0, x1, y1, word }
@@ -1542,22 +1544,8 @@ function ReaderHighlight:_resetHoldTimer(clear)
         -- need to go through the checks below to clear any long_hold_reached set when in
         -- the word->multiwords selection transition).
         -- (It feels we don't need to care about default_highlight_action="nothing" here.)
-        local handle_long_hold = true
-        if self.is_word_selection then
-            -- Single word normal-hold defaults to dict lookup, and long-hold defaults to "ask".
-            -- If normal-hold is set to use the highlight action, and this action is still "ask",
-            -- no need to handle long-hold.
-            if G_reader_settings:isTrue("highlight_action_on_single_word") and
-                   G_reader_settings:readSetting("default_highlight_action", "ask") == "ask" then
-                handle_long_hold = false
-            end
-        else
-            -- Multi words selection uses default_highlight_action, and no need for long-hold
-            -- if it is already "ask".
-            if G_reader_settings:readSetting("default_highlight_action", "ask") == "ask" then
-                handle_long_hold = false
-            end
-        end
+        local handle_long_hold = (not self.is_word_selection or G_reader_settings:isTrue("highlight_action_on_single_word"))
+            and G_reader_settings:readSetting("default_highlight_action", "ask") ~= "ask"
         if handle_long_hold then
             UIManager:scheduleIn(G_reader_settings:readSetting("highlight_long_hold_threshold_s")
                 or GestureDetector.LONG_HOLD_INTERVAL_S, self.long_hold_reached_action)
@@ -1914,13 +1902,13 @@ function ReaderHighlight:translate(index)
             self.selected_text = extended_text
         end
     end
-    if #self.selected_text.text > 0 then
+    if self.selected_text.text and #self.selected_text.text > 0 then
         self:onTranslateText(self.selected_text.text, index)
     else
         UIManager:show(InfoMessage:new{
             text = _("No text selected."),
         })
-        self:clear()
+        self:onClose()
     end
 end
 
@@ -1929,7 +1917,7 @@ function ReaderHighlight:onTranslateText(text, index)
 end
 
 function ReaderHighlight:onTranslateCurrentPage()
-    local x0, y0, x1, y1, page, is_reflow
+    local x0, y0, x1, y1, page
     if self.ui.rolling then
         x0 = 0
         y0 = 0
@@ -1937,10 +1925,8 @@ function ReaderHighlight:onTranslateCurrentPage()
         y1 = self.screen_h
     else
         page = self.ui:getCurrentPage()
-        is_reflow = self.ui.document.configurable.text_wrap
-        self.ui.document.configurable.text_wrap = 0
         local page_boxes = self.ui.document:getTextBoxes(page)
-        if page_boxes and page_boxes[1][1].word then
+        if page_boxes then
             x0 = page_boxes[1][1].x0
             y0 = page_boxes[1][1].y0
             x1 = page_boxes[#page_boxes][#page_boxes[#page_boxes]].x1
@@ -1948,11 +1934,10 @@ function ReaderHighlight:onTranslateCurrentPage()
         end
     end
     local res = x0 and self.ui.document:getTextFromPositions({x = x0, y = y0, page = page}, {x = x1, y = y1}, true)
-    if self.ui.paging then
-        self.ui.document.configurable.text_wrap = is_reflow
-    end
-    if res and res.text then
+    if res and res.text and res.text ~= "" then
         Translator:showTranslation(res.text, false, self.ui.doc_props.language)
+    else
+        UIManager:show(InfoMessage:new{ text = _("No text selected.") })
     end
 end
 
@@ -1969,14 +1954,15 @@ function ReaderHighlight:onHoldRelease()
     self:_resetHoldTimer(true) -- clear state
 
     local default_highlight_action = G_reader_settings:readSetting("default_highlight_action", "ask")
-    if default_highlight_action == "dictionary" or default_highlight_action == "wikipedia" then
-        default_highlight_action = "ask"
-    end
 
     if self.select_mode then -- extended highlighting, ending fragment
         if self.selected_text then
+            if not self:extendSelection() then
+                self:clear()
+                UIManager:show(InfoMessage:new{ text = _("No text selected.") })
+                return true
+            end
             self.select_mode = false
-            self:extendSelection()
             if self.selected_text.is_extended then
                 self:saveHighlight(true)
                 self:clear()
@@ -2025,14 +2011,20 @@ end
 function ReaderHighlight:getHighlightActions() -- for Dispatcher
     local action_nums, action_texts = {}, {}
     for i, v in ipairs(long_press_action) do
-        table.insert(action_nums, i)
+        table.insert(action_nums, v.id or i)
         table.insert(action_texts, v[1])
     end
     return action_nums, action_texts
 end
 
 function ReaderHighlight:onSetHighlightAction(action_num, no_notification)
-    local v = long_press_action[action_num]
+    local v = long_press_action[1] -- fall back to the selection menu for removed actions
+    for i, action in ipairs(long_press_action) do
+        if (action.id or i) == action_num then
+            v = action
+            break
+        end
+    end
     G_reader_settings:saveSetting("default_highlight_action", v[2])
     self.view.highlight.disabled = v[2] == "nothing"
     if not no_notification then -- fired with a gesture
@@ -2045,17 +2037,14 @@ end
 
 function ReaderHighlight:onCycleHighlightAction()
     local current_action = G_reader_settings:readSetting("default_highlight_action", "ask")
-    local next_action_num
+    local next_action_num = 1
     for i, v in ipairs(long_press_action) do
         if v[2] == current_action then
-            next_action_num = i + 1
+            next_action_num = i % #long_press_action + 1
             break
         end
     end
-    if next_action_num > #long_press_action then
-        next_action_num = 1
-    end
-    self:onSetHighlightAction(next_action_num)
+    self:onSetHighlightAction(long_press_action[next_action_num].id or next_action_num)
     return true
 end
 
@@ -2175,6 +2164,7 @@ function ReaderHighlight:writePdfAnnotation(action, item, content)
     end
     logger.dbg("write to pdf document", action, item)
     local function doAction(action_, page_, item_, content_)
+        if not item_.pboxes or not item_.pboxes[1] then return end
         if action_ == "save" then
             self.document:saveHighlight(page_, item_)
         elseif action_ == "delete" then
@@ -2372,6 +2362,7 @@ function ReaderHighlight:startSelection(index)
         UIManager:setDirty(self.dialog, "ui", self.view.flipping:getRefreshRegion())
     else -- new highlight
         index = self:saveHighlight()
+        if not index then return end
         self.ui.annotation.annotations[index].is_tmp = true
     end
     self.highlight_idx = index
@@ -2387,19 +2378,18 @@ function ReaderHighlight:extendSelection()
     local new_pos0, new_pos1, new_text, new_pboxes, ext
     if self.ui.paging then
         local cur_page = self.hold_pos.page
-        local is_reflow = self.ui.document.configurable.text_wrap
         -- pos0 and pos1 are not in order within highlights, hence sorting all
         local function comparePositions (pos1, pos2)
             return self.ui.document:comparePositions(pos1, pos2) == 1
         end
         local positions = {item1.pos0, item1.pos1, item2_pos0, item2_pos1}
-        self.ui.document.configurable.text_wrap = 0 -- native positions
         table.sort(positions, comparePositions)
         new_pos0 = positions[1]
         new_pos1 = positions[4]
         local temp_pos0, temp_pos1
         if new_pos0.page == new_pos1.page then -- single-page highlight
             local text_boxes = self.ui.document:getTextFromPositions(new_pos0, new_pos1)
+            if not text_boxes then return false end
             new_text = text_boxes.text
             new_pboxes = text_boxes.pboxes
             temp_pos0, temp_pos1 = new_pos0, new_pos1
@@ -2408,6 +2398,8 @@ function ReaderHighlight:extendSelection()
             ext = {}
             for page = new_pos0.page, new_pos1.page do
                 local item = self:getExtendedHighlightPage(new_pos0, new_pos1, page)
+                -- Keep the original highlight intact if the range crosses a scan.
+                if not item then return false end
                 new_text = new_text .. item.text
                 ext[page] = { -- for every page of multi-page highlight
                     pos0 = item.pos0,
@@ -2419,7 +2411,6 @@ function ReaderHighlight:extendSelection()
                 end
             end
         end
-        self.ui.document.configurable.text_wrap = is_reflow -- restore reflow
         -- draw
         self.view.highlight.temp[cur_page] = self.ui.document:getPageBoxesFromPositions(cur_page, temp_pos0, temp_pos1)
     else
@@ -2444,6 +2435,7 @@ function ReaderHighlight:extendSelection()
         ext = ext,
     }
     UIManager:setDirty(self.dialog, "ui")
+    return true
 end
 
 -- Calculates positions, text, pboxes of one page of selected multi-page highlight
@@ -2453,6 +2445,7 @@ function ReaderHighlight:getExtendedHighlightPage(pos0, pos1, cur_page)
     for page = pos0.page, pos1.page do
         if page == cur_page then
             local page_boxes = self.ui.document:getTextBoxes(page)
+            if not page_boxes then return end
             if page == pos0.page then
                 -- first page (from the start of highlight to the end of the page)
                 item.pos0 = {
@@ -2636,7 +2629,11 @@ function ReaderHighlight:onReadSettings(config)
         or G_reader_settings:readSetting("highlight_drawing_style") or self.view.highlight.saved_drawer
     self.view.highlight.saved_color = config:readSetting("highlight_color")
         or G_reader_settings:readSetting("highlight_color") or self.view.highlight.saved_color
-    self.view.highlight.disabled = G_reader_settings:readSetting("default_highlight_action") == "nothing"
+    local action = G_reader_settings:readSetting("default_highlight_action")
+    if action == "dictionary" or action == "wikipedia" then
+        G_reader_settings:saveSetting("default_highlight_action", "ask")
+    end
+    self.view.highlight.disabled = action == "nothing"
     self:setSelectionColor()
     self.allow_corner_scroll = G_reader_settings:nilOrTrue("highlight_corner_scroll")
 

@@ -155,8 +155,6 @@ local settingsList = {
     folder_up = {category="none", event="FolderUp", title=_("Folder up"), filemanager=true},
     fm_go_to = {category="none", event="ShowGotoDialog", title=_("Go to page"), filemanager=true},
     fm_back = {category="none", event="Back", title=_("Back"), filemanager=true, separator=true},
-    ----
-    cloud_storage = {category="none", event="ShowCloudStorage", title=_("Cloud storage"), filemanager=true},
 
     -- Reader
     show_config_menu = {category="none", event="ShowConfigMenu", title=_("Show bottom menu"), reader=true},
@@ -396,8 +394,6 @@ local dispatcher_menu_order = {
     "folder_up",
     "fm_go_to",
     "fm_back",
-    ----
-    "cloud_storage",
 
     -- Reader
     "show_config_menu",
@@ -1460,6 +1456,10 @@ function Dispatcher:execute(settings, exec_props)
             v = settings[k]
         end
         if Dispatcher:isActionEnabled(settingsList[k]) then
+            -- Old profiles store crop commands by name. Normalize both events below.
+            if k == "kopt_trim_page" and v ~= "manual" and v ~= "none" then
+                v = v == 0 and "manual" or "none"
+            end
             if settingsList[k].configurable then
                 local value = v
                 if type(v) ~= "number" then

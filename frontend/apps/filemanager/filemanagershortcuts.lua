@@ -590,7 +590,6 @@ function FileManagerShortcuts:expandPath(path)
             getPatternName("%H%"),
             getPatternName("%D%"),
             getPatternName("%S%"),
-            getPatternName("%W%"),
         }, "\n"),
         monospace_font = true,
     })

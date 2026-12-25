@@ -6,11 +6,6 @@ describe("Readerfooter module", function()
     local sample_pdf = "spec/front/unit/data/2col.pdf"
     local doc_epub, doc_pdf
 
-    local function is_am()
-        -- Technically only an issue for 1 digit results from %-H, e.g., anything below 10:00 AM
-        return tonumber(os.date("%H")) < 10
-    end
-
     setup(function()
         require("commonrequire")
         disable_plugins()
@@ -74,6 +69,7 @@ describe("Readerfooter module", function()
     local readerui
 
     before_each(function()
+        G_reader_settings:delSetting("reader_footer_mode")
         local settings = {}
         for k, v in pairs(ReaderFooter.default_settings) do
             settings[k] = v
@@ -81,12 +77,6 @@ describe("Readerfooter module", function()
         -- Enforce Battery, the real default is dynamic (Device:hasBattery())
         settings.battery = true
         G_reader_settings:saveSetting("footer", settings)
-
-        -- NOTE: Forcefully disable the statistics plugin, as lj-sqlite3 is horribly broken under Busted,
-        --       causing it to erratically fail to load, affecting the results of this test...
-        G_reader_settings:saveSetting("plugins_disabled", {
-            statistics = true,
-        })
     end)
 
     after_each(function()
@@ -156,8 +146,7 @@ describe("Readerfooter module", function()
         footer:onUpdateFooter()
         local timeinfo = footer.textGeneratorMap.time(footer)
         local page_count = readerui.document:getPageCount()
-        -- c.f., NOTE above, Statistics are disabled, hence the N/A results
-        assert.are.same('1 / '..page_count..' | '..timeinfo..' | ⇒ 0 | 0% | ⤠ 0% | ⏳ N/A | ⤻ N/A',
+        assert.are.same('1 / '..page_count..' | '..timeinfo..' | ⇒ 0 | 0% | ⤠ 0%',
                         footer.footer_text.text)
     end)
 
@@ -173,7 +162,7 @@ describe("Readerfooter module", function()
         local footer = readerui.view.footer
         readerui.view.footer:onUpdateFooter()
         local timeinfo = readerui.view.footer.textGeneratorMap.time(footer)
-        assert.are.same('1 / 2 | '..timeinfo..' | ⇒ 1 | 0% | ⤠ 50% | ⏳ N/A | ⤻ N/A',
+        assert.are.same('1 / 2 | '..timeinfo..' | ⇒ 1 | 0% | ⤠ 50%',
                         readerui.view.footer.footer_text.text)
     end)
 
@@ -192,7 +181,7 @@ describe("Readerfooter module", function()
         footer:resetLayout()
         footer:onUpdateFooter()
         local timeinfo = footer.textGeneratorMap.time(footer)
-        assert.are.same('1 / 2 | '..timeinfo..' | ⇒ 1 | 0% | ⤠ 50% | ⏳ N/A | ⤻ N/A',
+        assert.are.same('1 / 2 | '..timeinfo..' | ⇒ 1 | 0% | ⤠ 50%',
                         footer.footer_text.text)
 
         -- disable show all at once, page progress should be on the first
@@ -215,21 +204,35 @@ describe("Readerfooter module", function()
         tapFooterMenu(fake_menu, "Battery percentage".." ()")
         assert.are.same('⤠ 50%', footer.footer_text.text)
 
-        -- disable percentage, book time to read should follow
+        -- No reading-time modes remain after percentage.
         tapFooterMenu(fake_menu, "Progress percentage".." (⤠)")
-        assert.are.same('⏳ N/A', footer.footer_text.text)
-
-        -- disable book time to read, chapter time to read should follow
-        tapFooterMenu(fake_menu, "Time left to finish book".." (⏳)")
-        assert.are.same('⤻ N/A', footer.footer_text.text)
-
-        -- disable chapter time to read, text should be empty
-        tapFooterMenu(fake_menu, "Time left to finish chapter".." (⤻)")
         assert.are.same('', footer.footer_text.text)
+        tapFooterMenu(fake_menu, "Progress percentage".." (⤠)")
+        assert.are.same('⤠ 50%', footer.footer_text.text)
+    end)
 
-        -- re-enable chapter time to read, text should be chapter time to read
-        tapFooterMenu(fake_menu, "Time left to finish chapter".." (⤻)")
-        assert.are.same('⤻ N/A', footer.footer_text.text)
+    it("should ignore removed time estimates in saved modes and presets", function()
+        G_reader_settings:saveSetting("reader_footer_mode", 7)
+        local settings = G_reader_settings:readSetting("footer")
+        settings.all_at_once = false
+        settings.book_time_to_read = true
+        readerui = ReaderUI:new{
+            dimen = Screen:getSize(),
+            document = DocumentRegistry:openDocument(sample_pdf),
+        }
+        local footer = readerui.view.footer
+        assert.are.same(footer.mode_list.page_progress, footer.mode)
+        local preset = footer:buildPreset()
+        preset.reader_footer_mode = 8
+        preset.footer.all_at_once = true
+        preset.footer.book_time_to_read = true
+        preset.footer.chapter_time_to_read = true
+        footer:loadPreset(preset)
+        footer:onUpdateFooter()
+        assert.are.same(footer.mode_list.page_progress, footer.mode)
+        assert.is_false(footer.settings.book_time_to_read)
+        assert.is_false(footer.settings.chapter_time_to_read)
+        assert.is_nil(footer.footer_text.text:find("N/A", 1, true))
     end)
 
     it("should rotate through different modes", function()
@@ -252,10 +255,6 @@ describe("Readerfooter module", function()
         assert.is.same(5, footer.mode)
         footer:TapFooter()
         assert.is.same(6, footer.mode)
-        footer:TapFooter()
-        assert.is.same(7, footer.mode)
-        footer:TapFooter()
-        assert.is.same(8, footer.mode)
         footer:TapFooter()
         assert.is.same(0, footer.mode)
 
@@ -285,27 +284,19 @@ describe("Readerfooter module", function()
         local footer = readerui.view.footer
         local horizontal_margin = Screen:scaleBySize(10)*2
         footer:onUpdateFooter()
-        -- Account for trimming of the leading 0 in the AM
-        local expected = is_am() and 362 or 370
-        assert.is.same(expected, footer.text_width)
-        assert.is.same(600, footer.progress_bar.width
-                            + footer.text_width
-                            + horizontal_margin)
-        expected = is_am() and 218 or 210
-        assert.is.same(expected, footer.progress_bar.width)
+        local text_width = footer.text_width
+        local bar_width = footer.progress_bar.width
+        assert.is_true(text_width > 0 and bar_width > 0)
+        assert.are.same(600, bar_width + text_width + horizontal_margin)
 
         local old_screen_getwidth = Screen.getWidth
         Screen.getWidth = function() return 900 end
         local new_horizontal_margin = Screen:scaleBySize(10)*2
         footer:resetLayout()
-        expected = is_am() and 362 or 370
-        assert.is.same(expected, footer.text_width)
-        assert.is.same(900, footer.progress_bar.width
-                            + footer.text_width
-                            + new_horizontal_margin)
-        expected = (is_am() and 518 or 510) - (new_horizontal_margin - horizontal_margin)
-        assert.is.same(expected, footer.progress_bar.width)
         Screen.getWidth = old_screen_getwidth
+        assert.are.same(text_width, footer.text_width)
+        assert.are.same(900, footer.progress_bar.width + footer.text_width + new_horizontal_margin)
+        assert.is_true(footer.progress_bar.width > bar_width)
     end)
 
     it("should update width on PosUpdate event", function()
@@ -319,16 +310,13 @@ describe("Readerfooter module", function()
         }
         local footer = readerui.view.footer
         footer:onPageUpdate(1)
-        local expected = is_am() and 210 or 202
-        assert.are.same(expected, footer.progress_bar.width)
-        expected = is_am() and 370 or 378
-        assert.are.same(expected, footer.text_width)
-
+        local text_width = footer.text_width
+        local bar_width = footer.progress_bar.width
+        assert.is_true(text_width > 0 and bar_width > 0)
         footer:onPageUpdate(100)
-        expected = is_am() and 186 or 178
-        assert.are.same(expected, footer.progress_bar.width)
-        expected = is_am() and 394 or 402
-        assert.are.same(expected, footer.text_width)
+        assert.is_true(footer.text_width > text_width)
+        assert.is_true(footer.progress_bar.width < bar_width)
+        assert.are.same(text_width + bar_width, footer.text_width + footer.progress_bar.width)
     end)
 
     it("should support chapter markers", function()

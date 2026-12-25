@@ -820,13 +820,6 @@ To:
         })
     end
 
-    self.menu_items.cloud_storage = {
-        text = _("Cloud storage"),
-        callback = function()
-            self:onShowCloudStorage()
-        end,
-    }
-
     -- main menu tab
     self.menu_items.open_last_document = {
         text_func = function()

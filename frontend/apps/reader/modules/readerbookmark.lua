@@ -1509,7 +1509,12 @@ function ReaderBookmark:setHighlightedText(item_or_index, text, caller_callback)
         if self.ui.rolling then
             text = self.document:getTextFromXPointers(annotation.pos0, annotation.pos1)
         else
-            text = self.document:getTextFromPositions(annotation.pos0, annotation.pos1).text
+            local selection = self.document:getTextFromPositions(annotation.pos0, annotation.pos1)
+            if not selection then
+                UIManager:show(InfoMessage:new{ text = _("No text selected.") })
+                return
+            end
+            text = selection.text
         end
     end
     annotation.text = text

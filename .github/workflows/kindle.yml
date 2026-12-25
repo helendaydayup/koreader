@@ -56,7 +56,12 @@ jobs:
           unzip -Z1 "${packages[0]}" > /tmp/kindle-package-files.txt
           grep -Fx 'koreader/reader.lua' /tmp/kindle-package-files.txt
           grep -Fx 'koreader/luajit' /tmp/kindle-package-files.txt
-          grep -q '^extensions/koreader/' /tmp/kindle-package-files.txt
+          grep -Fx 'extensions/koreader/menu.json' /tmp/kindle-package-files.txt
+          grep -Fx 'koreader/l10n/zh_CN/koreader.mo' /tmp/kindle-package-files.txt
+          if grep -E '^koreader/((dropbear|dbclient|scp|sftp-server|sdcv)$|libs/libc?zmq\.so|plugins/(SSH|calibre|cloudstorage)\.koplugin/)' /tmp/kindle-package-files.txt; then
+            echo "Unexpected SSH, dictionary or removed plugin files in Kindle package" >&2
+            exit 1
+          fi
           sha256sum "${packages[0]}" > "${packages[0]}.sha256"
           {
             echo '### Kindle slim package'

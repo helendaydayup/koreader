@@ -375,9 +375,7 @@ function Profiles:getProfileFromCurrentBookSettings(new_name)
     else
         document_settings = {
             "rotation_mode",
-            "kopt_text_wrap",
             "kopt_trim_page",
-            "kopt_page_margin",
             "kopt_zoom_overlap_h",
             "kopt_zoom_overlap_v",
             "kopt_zoom_mode_type",
@@ -386,11 +384,7 @@ function Profiles:getProfileFromCurrentBookSettings(new_name)
             "kopt_zoom_factor",
             "kopt_zoom_direction",
             "kopt_page_scroll",
-            "kopt_line_spacing",
-            "kopt_font_size",
             "kopt_contrast",
-            "kopt_quality",
-            "kopt_max_columns",
         }
     end
     local setting_needs_arg = {

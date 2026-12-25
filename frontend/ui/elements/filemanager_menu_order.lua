@@ -90,8 +90,6 @@ local order = {
         "network_before_wifi_action",
         "network_after_wifi_action",
         "network_dismiss_scan",
-        "----------------------------",
-        "ssh",
     },
     screen = {
         "screensaver",
@@ -131,8 +129,6 @@ local order = {
         "developer_options",
     },
     search = {
-        "search_settings",
-        "----------------------------",
         "file_search",
         "file_search_results",
         "----------------------------",

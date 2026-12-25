@@ -549,11 +549,12 @@ ReaderFooter.default_settings = {
     invert_progress_direction = false,
 }
 
+local function isReadingTime(name)
+    return name == "book_time_to_read" or name == "chapter_time_to_read"
+end
+
 function ReaderFooter:init()
     self.settings = G_reader_settings:readSetting("footer", self.default_settings)
-    -- Reading-time estimates require the removed statistics plugin.
-    self.settings.book_time_to_read = false
-    self.settings.chapter_time_to_read = false
 
     self.additional_footer_content = {} -- array, where additional header content can be inserted.
 
@@ -590,7 +591,7 @@ function ReaderFooter:init()
         self:disableFooter()
         return
     end
-    self:set_has_no_mode()
+    local first_enabled_mode = self:set_has_no_mode()
     self.reclaim_height = self.settings.reclaim_height
 
     if not FontChooser.isFontRegistered(self.settings.text_font_face) then
@@ -625,6 +626,9 @@ function ReaderFooter:init()
     }
     self:updateFooterContainer()
     self.mode = G_reader_settings:readSetting("reader_footer_mode") or self.mode
+    if isReadingTime(self.mode_index[self.mode]) then
+        self.mode = first_enabled_mode or self.mode_list.page_progress
+    end
     if self.has_no_mode and self.settings.disable_progress_bar then
         self.mode = self.mode_list.off
         self.view.footer_visible = false
@@ -660,6 +664,9 @@ function ReaderFooter:init()
 end
 
 function ReaderFooter:set_mode_index()
+    -- Both startup settings and imported presets may reference the statistics plugin.
+    self.settings.book_time_to_read = false
+    self.settings.chapter_time_to_read = false
     self.mode_index = {}
     self.mode_nb = 0
 
@@ -1499,9 +1506,12 @@ function ReaderFooter:addToMainMenu(menu_items)
                     return false
                 end,
                 callback = function()
-                    local item_table = {}
+                    local item_table, slots = {}, {}
                     for i, item in ipairs(self.mode_index) do
-                        item_table[i] = { text = self:textOptionTitles(item), label = item, dim = not self.settings[item] }
+                        if not isReadingTime(item) then
+                            table.insert(slots, i)
+                            table.insert(item_table, { text = self:textOptionTitles(item), label = item, dim = not self.settings[item] })
+                        end
                     end
                     local SortWidget = require("ui/widget/sortwidget")
                     UIManager:show(SortWidget:new{
@@ -1510,7 +1520,7 @@ function ReaderFooter:addToMainMenu(menu_items)
                         item_table = item_table,
                         callback = function()
                             for i, item in ipairs(item_table) do
-                                self.mode_index[i] = item.label
+                                self.mode_index[slots[i]] = item.label
                             end
                             self.settings.order = self.mode_index
                             self:updateFooterTextGenerator()
@@ -2037,12 +2047,16 @@ function ReaderFooter:loadPreset(preset)
     local old_text_font_face = self.settings.text_font_face
     local old_text_font_bold = self.settings.text_font_bold
     G_reader_settings:saveSetting("footer", util.tableDeepCopy(preset.footer))
-    G_reader_settings:saveSetting("reader_footer_mode", preset.reader_footer_mode)
     G_reader_settings:saveSetting("reader_footer_custom_text", preset.reader_footer_custom_text)
     G_reader_settings:saveSetting("reader_footer_custom_text_repetitions", preset.reader_footer_custom_text_repetitions)
     self.settings = G_reader_settings:readSetting("footer")
     self:set_mode_index()
-    self:set_has_no_mode()
+    local first_enabled_mode = self:set_has_no_mode()
+    local mode = preset.reader_footer_mode
+    if isReadingTime(self.mode_index[mode]) then
+        mode = first_enabled_mode or self.mode_list.page_progress
+    end
+    G_reader_settings:saveSetting("reader_footer_mode", mode)
     self.custom_text = preset.reader_footer_custom_text
     self.custom_text_repetitions = tonumber(preset.reader_footer_custom_text_repetitions)
     if not self.settings.disable_progress_bar then
@@ -2050,7 +2064,7 @@ function ReaderFooter:loadPreset(preset)
         local height = thick and self.settings.progress_style_thick_height or self.settings.progress_style_thin_height
         self.progress_bar:updateStyle(thick, height)
     end
-    self:applyFooterMode(preset.reader_footer_mode)
+    self:applyFooterMode(mode)
     self:updateFooterTextGenerator()
     if old_text_font_size ~= self.settings.text_font_size or old_text_font_face ~= self.settings.text_font_face
             or old_text_font_bold ~= self.settings.text_font_bold then

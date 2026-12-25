@@ -11,6 +11,16 @@ endif
 
 define UPDATE_PATH_EXCLUDES +=
 tools
+dropbear
+dbclient
+scp
+sftp-server
+sdcv
+libs/libzmq.so*
+libs/libczmq.so*
+frontend/ui/data/dictionaries.lua
+frontend/ui/data/dictionaries_wikdict.lua
+frontend/ui/data/ocr.lua
 endef
 
 update-prepare: all
